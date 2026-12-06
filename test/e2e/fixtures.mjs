@@ -24,7 +24,9 @@ const WRITE_UP = {
     ],
     note: 'The button is untouched.',
   },
-  steps: [{ say: 'An order is refused when one exists.', show: [{ path: 'api/orders.ts' }] }],
+  steps: [
+    { say: 'An order is refused when one exists: OrdersRepository.refuseWhenTheBuyerAlreadyHoldsAnOrderForThisDate.', show: [{ path: 'api/orders.ts' }] },
+  ],
   calls: [{ title: 'Limit', hint: 'Per buyer.', options: [{ label: '1', recommended: true }, { label: '2' }] }],
   proof: [
     { ok: true, text: '3 of 3 tests' },

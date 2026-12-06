@@ -74,7 +74,7 @@ test('a written-up change shows its story, an automatic one only its code', asyn
     'Your call',
     'Proof',
   ]);
-  await expect(page.locator('.step .say')).toHaveText('An order is refused when one exists.');
+  await expect(page.locator('.step .say')).toContainText('An order is refused when one exists');
   await expect(page.locator('.touch.on')).toHaveText(['Database shape']);
   await expect(page.locator('#reach')).toBeHidden();
   expect(await overflow(page)).toBe(0);

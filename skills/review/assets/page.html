@@ -165,7 +165,7 @@
   .step .cap { display: flex; gap: 10px; align-items: baseline; margin-bottom: 6px; }
   .step .n { flex: none; width: 22px; height: 22px; border-radius: 50%; background: var(--ink); color: var(--ink-text);
     font-size: 12px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; }
-  .step .say { font-weight: 600; }
+  .step .say { font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
   .diff .scroll { overflow-x: auto; }
   .diff table { border-collapse: collapse; min-width: 100%; }
   .diff td { padding: 0 8px; white-space: pre; line-height: 1.55; vertical-align: top; }
@@ -605,7 +605,10 @@
       out.value = decisionText();
       out.classList.remove('hidden');
       out.select();
-      navigator.clipboard?.writeText(out.value).then(() => { copy.textContent = 'Copied, paste it in the chat'; }, () => {});
+      const confirmCopied = () => { copy.textContent = 'Copied, paste it in the chat'; };
+      const copySelection = () => { out.select(); if (document.execCommand('copy')) confirmCopied(); };
+      if (navigator.clipboard) navigator.clipboard.writeText(out.value).then(confirmCopied, copySelection);
+      else copySelection();
     });
     const part = (number, label) => el('span', {}, [el('strong', { text: String(number) }), ' ' + label]);
     byId('tally').replaceChildren(
