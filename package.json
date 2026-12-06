@@ -1,8 +1,8 @@
 {
-  "name": "review-board-dev",
+  "name": "review-dev",
   "private": true,
   "type": "module",
-  "description": "Development tooling for the review-board skill. Nothing here ships with the skill.",
+  "description": "Development tooling for the review skill. Nothing here ships with the skill.",
   "license": "MIT",
   "engines": {
     "node": ">=22"
@@ -14,7 +14,6 @@
     "format": "biome check --write .",
     "typecheck": "tsc -p tsconfig.json",
     "validate:plugin": "node scripts/check-plugin.mjs",
-    "screenshots": "node scripts/screenshots.mjs",
     "check": "pnpm lint && pnpm typecheck && pnpm test && pnpm validate:plugin && pnpm test:e2e"
   },
   "devDependencies": {

@@ -1,25 +1,36 @@
-# review-board
+# review
 
 [![CI](https://github.com/FerreiraTiagoWebDev/review-board/actions/workflows/ci.yml/badge.svg)](https://github.com/FerreiraTiagoWebDev/review-board/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-A Claude Code skill that turns a pull request, a branch, or a merge train of several PRs into one review page, styled after VS Code.
-Every change set answers two questions: what to read first, and what to check carefully.
-Review findings sit on their lines, test results and open decisions sit beside them, and you answer the agent by annotating the page in [Lavish](https://www.npmjs.com/package/lavish-axi).
+A Claude Code skill for the person who has to approve more pull requests than they can read.
+`/review` builds one page of every open pull request in the repository, so you decide which ones to read, which to approve on their proof and which to send back.
 
-![Overview of a two-PR merge train: files to read first, findings to check, checks and decisions](docs/overview.png)
+## What the page shows
 
-Click a finding and its diff opens with the finding under the line it is about:
+**All waiting changes at once.**
+A grid of pull requests against the parts of the codebase, each cell the number of lines a change touches there.
+Ready changes come first, held ones carry their reason, and a bottom row counts how many changes share a part.
+Each row has two buttons: read the code, or approve it, or send it back when it is held.
 
-![A diff in split view with a code-review finding pinned under the line it is about](docs/diff.png)
+**One change at a time.**
+
+- Why it exists, and what it touches: database shape, API contract, dependencies, infra.
+- Where its lines went: logic, database, infra, docs, tests.
+- A folder tree of the touched files, with what each folder is for and how many neighbours stay untouched.
+- The real diff, logic first, with each file's reach beside its name.
+- For changes that deserve it, a write-up: before and after, the path through the code, the code in the order it runs, the decisions that are yours, and what was and was not proven.
+
+Decisions are kept in the page and copied out as a few lines of text for the agent to act on.
+The page is one self-contained file: it loads nothing from the network and sends nothing.
 
 ## How it works
 
-1. The agent collects the diffs from git and, for a merge train, merges the PRs locally on a new branch.
-2. With `--full` or a train, it runs a code review on each change set and runs the repo's checks.
-3. It writes what to read first, what to check and the findings into a JSON file, and a script builds the page from it.
-4. You open the page in Lavish and annotate it: fix, accept or defer a finding, ask about selected code, or choose to push.
-5. The agent acts on each answer, rebuilds the page, and opens a PR only when you choose to push.
+1. `/review` asks GitHub for the open pull requests and fetches each head without checking it out.
+2. A script builds `reviews/review.html` from the diffs.
+3. The agent writes up the high-risk changes, checked against the code, and rebuilds.
+4. You decide on the page, copy your decisions and paste them into the chat.
+5. The agent acts on each line under your repository's own rules, and never merges.
 
 ## Install
 
@@ -29,7 +40,7 @@ Pick one.
 
 ```
 /plugin marketplace add FerreiraTiagoWebDev/review-board
-/plugin install review-board@review-board
+/plugin install review@review
 ```
 
 **Any agent** (Claude Code, Codex, Cursor and others), as editable files in your project:
@@ -38,58 +49,44 @@ Pick one.
 npx skills@latest add FerreiraTiagoWebDev/review-board
 ```
 
-You need Node 22 or newer, git, and the GitHub CLI (`gh`) signed in when reviewing PRs.
-The page opens in [Lavish](https://www.npmjs.com/package/lavish-axi), which the skill runs through `npx`.
+You need Node 22 or newer, git, and the GitHub CLI (`gh`) signed in.
 
 ## Use
 
 ```
-/review-board 1249            # one PR
-/review-board feat/x          # a branch against origin/HEAD
-/review-board a..b            # a git range
-/review-board                 # the current branch plus uncommitted work
-/review-board 1243 1246 1247  # a merge train of three PRs
-/review-board 1249 --full     # add code review and the repo's checks to a single PR
-/review-board 1249 --restyle  # match the page to your project's design tokens
+/review            # every open pull request into the base branch
+/review 2403 2407  # only these
 ```
 
-Installed as a plugin, the command is `/review-board:review-board`.
-
-The skill never merges into your main branches and never pushes unless you choose to on the page.
+Installed as a plugin, the command is `/review:review`.
 
 ## What ends up in your project
 
-The first run creates a `reviews/` folder:
-
 ```
 reviews/
-├── skeleton.html          # the page template; commit it, edit it to restyle every review
-├── pr-1249.review.json    # the review's data
-└── pr-1249.html           # the page you open
+├── review.config.mjs    # optional, commit it: how the page reads your project
+├── review.html          # the page you open
+└── curation/2403.json   # the write-up of one pull request
 ```
 
-Pages and data files carry full diffs, so the skill adds them to `.gitignore`.
-Only the template is meant to be committed.
+The page and the write-ups carry full diffs and stay local: ignore `reviews/*` and keep the config tracked.
 
-## Update
+## Fit it to your project
 
-Plugin: `/plugin` → Installed → review-board → Update, or `claude plugin update review-board@review-board`.
-Third-party plugins do not update on their own unless you turn on auto-update for the marketplace in `/plugin`.
-
-skills.sh: `npx skills@latest update review-board`.
+Without a config the page builds from path conventions and GitHub's own signals.
+`reviews/review.config.mjs` tunes the grid's columns, the folder labels, how far a file reaches and when a pull request is held.
+Point its hooks at what the project already has, such as an import graph or a review bot's comments.
+See [config](skills/review/references/config.md) and [write-ups](skills/review/references/curation.md).
 
 ## Development
 
 ```bash
 pnpm install
-pnpm check        # lint, types, unit and integration tests, plugin manifest, browser tests
-pnpm screenshots  # rebuild the README images from a demo repo
+pnpm check   # lint, types, unit and integration tests, plugin manifest, browser tests
 ```
 
-The skill itself is `skills/review-board/` and has no dependencies; everything else in the repo is tooling and tests.
-Browser tests replay a recorded copy of the diff renderer from esm.sh, recorded on the first run; `LIVE_CDN=1 pnpm test:e2e` checks the real CDN.
+The skill itself is `skills/review/` and has no dependencies; everything else in the repo is tooling and tests.
 
 ## License
 
 MIT.
-Icons are [Codicons](https://github.com/microsoft/vscode-codicons) by Microsoft, CC BY 4.0.

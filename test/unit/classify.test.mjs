@@ -1,53 +1,74 @@
 import assert from 'node:assert/strict';
-import { describe, test } from 'node:test';
-import { classifyTier, flagsFor, LARGE_CHURN, tierRules } from '../../skills/review-board/scripts/lib/classify.mjs';
+import { test } from 'node:test';
+import { DEFAULT_TOUCHES, defaultAreas, kindOf, sizeOf, tabulate, touchesOf, untouchedSiblings } from '../../skills/review/scripts/lib/classify.mjs';
 
-const rules = tierRules();
+const file = (path, add = 1, del = 0, status = 'changed') => ({ path, add, del, status, kind: kindOf(path) });
 
-describe('classifyTier', () => {
-  test('curated tier wins', () => {
-    assert.equal(classifyTier('src/a.test.ts', { tier: 'core' }, rules), 'core');
-  });
+test('sorts a path into its kind', () => {
+  assert.equal(kindOf('apps/api/src/orders.service.ts'), 'logic');
+  assert.equal(kindOf('apps/api/src/orders.service.spec.ts'), 'tests');
+  assert.equal(kindOf('apps/api/prisma/migrations/1_init/migration.sql'), 'database');
+  assert.equal(kindOf('apps/api/prisma/schema.prisma'), 'database');
+  assert.equal(kindOf('apps/api/src/infra/database/prisma/orders/orders.repository.ts'), 'logic');
+  assert.equal(kindOf('.github/workflows/ci.yml'), 'infra');
+  assert.equal(kindOf('docs/guide.md'), 'docs');
+  assert.equal(kindOf('package.json'), 'docs');
+});
 
-  test('default rules', () => {
-    for (const path of ['src/a.spec.ts', 'src/a.test.tsx', 'test/run.mjs', 'pkg/tests/x.py', 'src/__tests__/x.js', 'api/x.integration-spec.ts']) {
-      assert.equal(classifyTier(path, undefined, rules), 'tests', path);
-    }
-    for (const path of ['routeTree.gen.ts', 'pnpm-lock.yaml', 'package-lock.json', 'yarn.lock', 'Cargo.lock', 'x/__snapshots__/a.snap']) {
-      assert.equal(classifyTier(path, undefined, rules), 'generated', path);
-    }
-    assert.equal(classifyTier('src/latest/index.ts', undefined, rules), 'supporting');
-  });
-
-  test('custom rules replace the defaults per tier', () => {
-    const custom = tierRules({ tests: '^e2e/' });
-    assert.equal(classifyTier('e2e/login.ts', undefined, custom), 'tests');
-    assert.equal(classifyTier('src/a.spec.ts', undefined, custom), 'supporting');
-    assert.equal(classifyTier('pnpm-lock.yaml', undefined, custom), 'generated');
+test('counts changed lines per area and adds Other only when needed', () => {
+  const areas = [
+    { label: 'Web', match: /^web\// },
+    { label: 'Api', match: (path) => path.startsWith('api/') },
+  ];
+  const inside = tabulate([{ files: [file('web/a.ts', 3, 2), file('api/b.ts', 4)] }], areas);
+  assert.deepEqual(inside, { labels: ['Web', 'Api'], rows: [[5, 4]] });
+  const outside = tabulate([{ files: [file('web/a.ts', 1)] }, { files: [file('tools/x.sh', 7)] }], areas);
+  assert.deepEqual(outside, {
+    labels: ['Web', 'Api', 'Other'],
+    rows: [
+      [1, 0, 0],
+      [0, 0, 7],
+    ],
   });
 });
 
-describe('flagsFor', () => {
-  const flags = (path, extra = {}) => flagsFor({ path, status: 'M', tier: 'supporting', churn: 10, ...extra });
+test('gives a file to the first area it matches', () => {
+  const areas = [
+    { label: 'Tests', match: /\.spec\./ },
+    { label: 'Web', match: /^web\// },
+  ];
+  assert.deepEqual(tabulate([{ files: [file('web/a.spec.ts', 2)] }], areas).rows, [[2, 0]]);
+});
 
-  test('path rules', () => {
-    assert.deepEqual(flags('prisma/schema.prisma'), ['schema']);
-    assert.deepEqual(flags('src/auth/guard.ts'), ['auth']);
-    assert.deepEqual(flags('src/routes/users.ts'), ['api']);
-    assert.deepEqual(flags('.github/workflows/ci.yml'), ['config']);
-    assert.deepEqual(flags('infra/main.tf'), ['infra']);
-    assert.deepEqual(flags('.claude/settings.json'), ['agent']);
-    assert.deepEqual(flags('src/util/strings.ts'), []);
-  });
+test('falls back to the most touched top-level folders', () => {
+  const areas = defaultAreas([file('web/a.ts', 1), file('api/b.ts', 9), file('README.md', 50)]);
+  assert.deepEqual(
+    areas.map(({ label }) => label),
+    ['api', 'web'],
+  );
+});
 
-  test('deletion and churn', () => {
-    assert.deepEqual(flags('src/x.ts', { status: 'D' }), ['deleted']);
-    assert.deepEqual(flags('src/x.ts', { churn: LARGE_CHURN + 1 }), ['large']);
-    assert.deepEqual(flags('src/x.ts', { churn: LARGE_CHURN }), []);
-  });
+test('sizes a change by kind', () => {
+  const size = sizeOf([file('src/a.ts', 5, 1), file('src/a.spec.ts', 10)]);
+  assert.deepEqual(
+    size.filter(({ lines }) => lines).map(({ kind, lines }) => [kind, lines]),
+    [
+      ['logic', 6],
+      ['tests', 10],
+    ],
+  );
+});
 
-  test('tests and generated files carry no flags; curated flags replace computed ones', () => {
-    assert.deepEqual(flags('src/auth.test.ts', { tier: 'tests' }), []);
-    assert.deepEqual(flags('src/auth.ts', { curated: { flags: ['config'] } }), ['config']);
-  });
+test('marks what a change touches', () => {
+  const touched = touchesOf([file('db/migrations/1.sql'), file('package.json')], DEFAULT_TOUCHES);
+  assert.deepEqual(
+    touched.filter(({ on }) => on).map(({ label }) => label),
+    ['Database shape', 'Dependencies'],
+  );
+});
+
+test('counts the files left untouched beside the changed ones', () => {
+  const all = ['src/a.ts', 'src/b.ts', 'src/c.ts', 'src/new.ts', 'lib/x.ts'];
+  const others = untouchedSiblings(all, [file('src/a.ts'), file('src/new.ts', 1, 0, 'new'), file('src/gone.ts', 0, 1, 'deleted')]);
+  assert.deepEqual(others, { src: 2 });
 });

@@ -1,0 +1,807 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Review</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #ffffff; --text: #1a1a1a; --muted: #6e6e6e; --line: #e3e3e3; --soft: #f5f5f5;
+    --ink: #1a1a1a; --ink-text: #ffffff;
+    --ok: #1a7f37; --warn: #9a6700;
+    --add-bg: #e6f6ea; --add-gut: #c9ecd2; --del-bg: #fdeceb; --del-gut: #f8d2cf;
+    --kw: #8250df; --str: #0a6e4f; --num: #0550ae;
+    --h1: #dcefe1; --h2: #a9dbb6; --h3: #5fbf7a; --h4: #1a7f37; --h4-text: #ffffff;
+    --logic: #1a7f37; --database: #0969da; --infra: #9a6700; --docs: #8250df; --tests: #b9b9b9; --gone: #cf222e;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #151515; --text: #e7e7e7; --muted: #9b9b9b; --line: #2d2d2d; --soft: #1d1d1d;
+      --ink: #e7e7e7; --ink-text: #151515;
+      --ok: #56d364; --warn: #e3b341;
+      --add-bg: #12261a; --add-gut: #1b3a26; --del-bg: #2c1716; --del-gut: #42201e;
+      --kw: #c297ff; --str: #7ee0b5; --num: #79b8ff;
+      --h1: #14261a; --h2: #1d4a2a; --h3: #2c7a41; --h4: #56d364; --h4-text: #0d1a11;
+      --logic: #56d364; --database: #58a6ff; --infra: #e3b341; --docs: #c297ff; --tests: #555555; --gone: #f85149;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+    font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; }
+  html { scroll-behavior: smooth; }
+  @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } * { transition: none !important; } }
+  main { max-width: 1240px; margin: 0 auto; padding: 20px 20px 150px; }
+  #view-queue { max-width: 1080px; margin: 0 auto; }
+  .pr-grid { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 40px; align-items: start; margin-top: 26px; }
+  .pr-grid > .content > h2:first-child, .pr-grid > .content > .curated:first-child > h2:first-child { margin-top: 0; }
+  .rail { position: sticky; top: 16px; max-height: calc(100vh - 110px); overflow-y: auto; padding-right: 6px; }
+  .rail h2 { margin-top: 0; }
+  .tree .dir { margin-top: 10px; }
+  .tree > .dir:first-child { margin-top: 0; }
+  .tree .dname { font-weight: 600; overflow-wrap: anywhere; line-height: 1.35; }
+  .tree .role { font: 11.5px/1.3 -apple-system, BlinkMacSystemFont, sans-serif; color: var(--muted); margin-bottom: 3px; }
+  .tree .kids { margin-left: 2px; padding-left: 8px; border-left: 1px solid var(--line); }
+  .tree .file { display: flex; gap: 7px; align-items: center; width: 100%; text-align: left; background: none; border: 0;
+    padding: 3px 6px; border-radius: 5px; cursor: pointer; transition: background 0.15s, box-shadow 0.15s; }
+  .tree .file:hover { background: var(--soft); }
+  .tree .file.active { background: var(--soft); box-shadow: inset 2px 0 0 var(--text); }
+  .st { width: 8px; height: 8px; border-radius: 2px; flex: none; border: 1.5px solid var(--muted); }
+  .st.new { background: var(--ok); border-color: var(--ok); }
+  .st.deleted { background: var(--gone); border-color: var(--gone); }
+  .tree .fname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1 1 auto; min-width: 0; }
+  .tree .file.deleted .fname { text-decoration: line-through; color: var(--muted); }
+  .tree .reach { font-size: 10.5px; flex: none; font-family: -apple-system, BlinkMacSystemFont, sans-serif; }
+  .tree .reach.trunk { color: var(--warn); font-weight: 600; }
+  .tree .reach.shared { color: var(--muted); }
+  .tree .fd { color: var(--muted); font-size: 11px; flex: none; }
+  .tree .more { font: 11.5px/1.3 -apple-system, BlinkMacSystemFont, sans-serif; color: var(--muted); padding: 2px 6px 2px 21px; }
+  .treekey { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 11.5px; color: var(--muted); margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--line); }
+  .treekey span { display: inline-flex; align-items: center; gap: 5px; }
+  .glance { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 10px 18px; align-items: baseline; font-size: 13.5px; margin-top: 16px; }
+  .glance .k { color: var(--muted); font-size: 12px; }
+  .glance .v { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; }
+  .touch { display: inline-flex; align-items: center; gap: 6px; }
+  .touch i { width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid var(--muted); flex: none; }
+  .touch.on i { background: var(--text); border-color: var(--text); }
+  .touch.off { color: var(--muted); }
+  .pill { border: 1px solid var(--line); border-radius: 999px; padding: 1px 9px; font-size: 12px; white-space: nowrap; }
+  .pill.trunk { border-color: var(--warn); color: var(--warn); }
+  .pill.new { border-color: var(--ok); color: var(--ok); }
+  .pill.deleted { border-color: var(--gone); color: var(--gone); }
+  .fileblock { border: 1px solid var(--line); border-radius: 8px; overflow: hidden; margin-top: 8px; scroll-margin-top: 14px;
+    transition: box-shadow 0.5s; }
+  .fileblock.flash { box-shadow: 0 0 0 2px var(--text); }
+  .fh { display: flex; gap: 6px 10px; align-items: baseline; flex-wrap: wrap; padding: 7px 10px; background: var(--soft); list-style: none; }
+  summary.fh { cursor: pointer; }
+  summary.fh::-webkit-details-marker { display: none; }
+  .fh .crumbs { overflow-wrap: anywhere; color: var(--muted); min-width: 0; }
+  .fh .crumbs b { color: var(--text); font-weight: 600; }
+  .fh .d { margin-left: auto; color: var(--muted); flex: none; }
+  .fh .whyfile { flex-basis: 100%; font-size: 12px; color: var(--muted); }
+  .fileblock[open] > .fh, div.fileblock > .fh { border-bottom: 1px solid var(--line); }
+  code, pre, .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; }
+  a { color: inherit; }
+  button { font: inherit; color: inherit; }
+  .hidden { display: none !important; }
+  .muted { color: var(--muted); }
+  .small { font-size: 13px; }
+  h1 { font-size: 24px; line-height: 1.25; margin: 4px 0 6px; font-weight: 650; }
+  h2 { font-size: 11.5px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted);
+    font-weight: 600; margin: 34px 0 10px; }
+  .lede { font-size: 16px; margin: 0 0 4px; }
+  .crumb { display: flex; justify-content: space-between; gap: 12px; font-size: 13px; color: var(--muted); }
+  .crumb button { background: none; border: 0; padding: 0; cursor: pointer; color: var(--muted); }
+  .crumb button:hover { color: var(--text); }
+  .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; flex: none; }
+  .dot.ready { background: var(--ok); }
+  .dot.held { background: var(--warn); }
+
+  .grid { display: grid; grid-template-columns: minmax(0, 1fr) repeat(var(--areas, 8), 50px) 236px; border-top: 1px solid var(--line); }
+  .grid > div { padding: 7px 3px; min-width: 0; }
+  .grid .colhead { font-size: 11px; color: var(--muted); text-align: center; align-self: end; line-height: 1.2; }
+  .grid .rule { grid-column: 1 / -1; border-top: 1px solid var(--line); padding: 0; }
+  .grid .rowhead { display: flex; align-items: center; gap: 8px; padding-left: 0; cursor: pointer; }
+  .grid .rowhead .num { color: var(--muted); font-variant-numeric: tabular-nums; flex: none; }
+  .grid .rowhead .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .grid .rowhead:hover .name { text-decoration: underline; text-underline-offset: 3px; }
+  .grid .rowhead .tier { color: var(--muted); font-size: 11.5px; flex: none; }
+  .grid .phone-tier { display: none; }
+  .grid .rowhead .why { color: var(--warn); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: none; }
+  .cell { display: flex; align-items: center; justify-content: center; }
+  .cell span { display: block; width: 42px; text-align: center; border-radius: 4px; font-size: 11.5px;
+    padding: 3px 0; font-variant-numeric: tabular-nums; }
+  .cell .l1 { background: var(--h1); } .cell .l2 { background: var(--h2); }
+  .cell .l3 { background: var(--h3); } .cell .l4 { background: var(--h4); color: var(--h4-text); }
+  .decide { display: flex; gap: 6px; align-items: center; justify-content: flex-end; }
+  .decide button { border: 1px solid var(--line); background: none; border-radius: 6px; padding: 3px 9px; font-size: 12.5px;
+    cursor: pointer; white-space: nowrap; }
+  .decide button.suggested { border-color: var(--text); }
+  .decide button[aria-pressed="true"] { background: var(--ink); color: var(--ink-text); border-color: var(--ink); }
+  .decide .done { font-size: 12.5px; color: var(--ok); font-weight: 600; }
+  .decide .done.changes { color: var(--warn); }
+  .copy-out { width: 100%; margin-top: 10px; min-height: 96px; padding: 8px; font: 12.5px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace;
+    background: var(--soft); color: var(--text); border: 1px solid var(--line); border-radius: 6px; }
+  .strip { grid-column: 1 / -1; background: var(--soft); border-radius: 8px; padding: 12px 14px !important; margin: 0 0 8px; }
+  .strip p { margin: 0 0 8px; }
+  .strip .reason { color: var(--warn); }
+  .strip .open { background: none; border: 0; padding: 0; cursor: pointer; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+  .grid .foot { font-size: 11.5px; color: var(--muted); text-align: center; }
+  .grid .foot.busy { color: var(--warn); font-weight: 600; }
+  .legend { display: flex; gap: 14px; flex-wrap: wrap; align-items: center; font-size: 12.5px; color: var(--muted); margin-top: 12px; }
+  .legend i { display: inline-block; width: 14px; height: 10px; border-radius: 2px; margin-right: 4px; vertical-align: -1px; }
+
+  .beforeafter, .calls { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }
+  .ba, .call { border: 1px solid var(--line); border-radius: 8px; padding: 12px; min-width: 0; }
+  .ba h3 { margin: 0 0 8px; font-size: 13px; font-weight: 600; }
+  .acct { display: flex; justify-content: space-between; gap: 8px; padding: 3px 0; }
+  .acct .who { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .acct .got { flex: none; font-size: 13px; }
+  .yes { color: var(--ok); } .no { color: var(--warn); }
+  .ba .sum { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); font-weight: 600; }
+
+  .sizebar { display: flex; height: 14px; border-radius: 4px; overflow: hidden; }
+  .sizebar.mini { height: 8px; max-width: 420px; }
+  .sizebar div { height: 100%; }
+  .sizekey { display: flex; gap: 16px; flex-wrap: wrap; font-size: 13px; margin-top: 8px; }
+  .sizekey i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; }
+
+  .map { display: flex; align-items: stretch; gap: 0; }
+  .node { flex: 1 1 0; min-width: 0; border: 1px solid var(--line); border-radius: 8px; padding: 9px 8px; text-align: left;
+    background: none; display: flex; flex-direction: column; gap: 2px; }
+  .node .label { font-weight: 600; font-size: 13px; line-height: 1.25; }
+  .node .file { font-size: 11px; color: var(--muted); overflow-wrap: anywhere; line-height: 1.3; }
+  .node .delta { font-size: 12px; margin-top: auto; padding-top: 6px; }
+  .node.same { color: var(--muted); border-style: dashed; }
+  .node.same .label { font-weight: 500; }
+  .node.touched { border-color: var(--logic); border-width: 2px; cursor: pointer; }
+  .node.touched .delta { color: var(--logic); font-weight: 600; }
+  .node.data { border-color: var(--database); border-width: 2px; cursor: pointer; }
+  .node.data .delta { color: var(--database); font-weight: 600; }
+  .arrow { flex: none; width: 18px; display: flex; align-items: center; justify-content: center; color: var(--muted); }
+  .note { margin-top: 10px; border-left: 3px solid var(--warn); padding: 1px 0 1px 10px; font-size: 13.5px; }
+
+  .step { margin: 0 0 22px; scroll-margin-top: 12px; }
+  .step .cap { display: flex; gap: 10px; align-items: baseline; margin-bottom: 6px; }
+  .step .n { flex: none; width: 22px; height: 22px; border-radius: 50%; background: var(--ink); color: var(--ink-text);
+    font-size: 12px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; }
+  .step .say { font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
+  .diff .scroll { overflow-x: auto; }
+  .diff table { border-collapse: collapse; min-width: 100%; }
+  .diff td { padding: 0 8px; white-space: pre; line-height: 1.55; vertical-align: top; }
+  .diff td.ln { color: var(--muted); text-align: right; user-select: none; width: 1%; padding: 0 6px; font-size: 11.5px; }
+  .diff tr.add td { background: var(--add-bg); } .diff tr.add td.ln { background: var(--add-gut); }
+  .diff tr.del td { background: var(--del-bg); } .diff tr.del td.ln { background: var(--del-gut); }
+  .diff tr.gap td { color: var(--muted); background: var(--soft); text-align: center; font-size: 11px; }
+  .tok-kw { color: var(--kw); } .tok-str { color: var(--str); } .tok-num { color: var(--num); }
+  .group { font-size: 12.5px; font-weight: 600; margin: 16px 0 2px; display: flex; align-items: center; gap: 6px; }
+  .group i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; }
+  details.words { border-top: 1px solid var(--line); padding: 8px 0; }
+  details.words summary { cursor: pointer; font-weight: 600; }
+  details.words div { white-space: pre-wrap; margin-top: 6px; font-size: 14px; overflow-wrap: anywhere; }
+
+  .call h3 { margin: 0 0 2px; font-size: 14px; }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; margin-top: 8px; flex-wrap: wrap; }
+  .seg button { background: none; border: 0; border-right: 1px solid var(--line); padding: 5px 12px; cursor: pointer; }
+  .seg button:last-child { border-right: 0; }
+  .seg button[aria-pressed="true"] { background: var(--ink); color: var(--ink-text); }
+  .seg .rec { font-size: 11px; opacity: 0.75; margin-left: 4px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+  .chip { border: 1px solid var(--line); border-radius: 999px; padding: 4px 11px; font-size: 13px; }
+  .chip.yes { border-color: var(--ok); } .chip.no { border-color: var(--warn); border-style: dashed; }
+
+  .bar { position: fixed; left: 0; right: 0; bottom: 0; background: var(--bg); border-top: 1px solid var(--line); padding: 12px 20px; }
+  .bar-inner { max-width: 1080px; margin: 0 auto; }
+  #bar-pr .bar-inner { max-width: 1240px; }
+  .tally { display: flex; gap: 8px 18px; flex-wrap: wrap; align-items: center; }
+  .tally strong { font-variant-numeric: tabular-nums; }
+  .tally .spacer { flex: 1 1 auto; }
+  .actions { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+  .actions button, .tally button { font-weight: 600; padding: 8px 18px; border-radius: 6px; cursor: pointer; border: 1px solid var(--text); background: none; }
+  .actions button.primary, .tally button.primary { background: var(--ink); color: var(--ink-text); }
+  .actions button:disabled, .tally button:disabled { opacity: 0.35; cursor: default; }
+  .actions .spacer { flex: 1 1 auto; }
+  .reply textarea { width: 100%; font: inherit; padding: 8px; min-height: 56px; margin-top: 10px; background: var(--bg);
+    color: var(--text); border: 1px solid var(--line); border-radius: 6px; }
+  .outcome { margin-top: 6px; font-size: 13px; color: var(--muted); min-height: 1.3em; }
+
+  @media (max-width: 1040px) {
+    .pr-grid { grid-template-columns: minmax(0, 1fr); gap: 0; }
+    .rail { position: static; max-height: 320px; border: 1px solid var(--line); border-radius: 8px; padding: 12px; margin-bottom: 30px; }
+  }
+  @media (max-width: 820px) {
+    .grid { grid-template-columns: minmax(0, 1fr) repeat(var(--areas, 8), 26px); }
+    .grid .colhead { writing-mode: vertical-rl; transform: rotate(180deg); text-align: left; justify-self: center; }
+    .grid .colhead.last, .grid .foot.last { display: none; }
+    .cell span { width: 22px; font-size: 0; height: 16px; padding: 0; }
+    .grid .rowhead { grid-column: 1 / -1; padding-bottom: 0; }
+    .grid .rowhead .name { white-space: normal; }
+    .grid .rowhead .tier, .grid .rowhead .why { display: none; }
+    .grid .phone-tier { display: block; color: var(--muted); font-size: 11.5px; padding-left: 17px; }
+    .decide { grid-column: 1 / -1; justify-content: flex-start; padding-top: 0 !important; }
+    .beforeafter, .calls { grid-template-columns: minmax(0, 1fr); }
+    .map { flex-direction: column; }
+    .node { flex: none; flex-direction: row; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; }
+    .arrow { width: auto; height: 18px; transform: rotate(90deg); pointer-events: none; }
+    .node .delta { margin-top: 0; margin-left: auto; padding-top: 0; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <section id="view-queue">
+    <div class="crumb"><span id="queue-crumb"></span><span></span></div>
+    <h1 id="queue-title"></h1>
+    <p class="lede muted">Decide per change: read its code, approve it on its proof, or send it back. Click a name for a closer look first.</p>
+    <h2>Where the waiting work lands</h2>
+    <div class="grid" id="grid"></div>
+    <div class="legend">
+      <span><span class="dot ready"></span> ready</span>
+      <span><span class="dot held"></span> held</span>
+      <span><i style="background:var(--h1)"></i>under 50 lines</span>
+      <span><i style="background:var(--h2)"></i>under 200</span>
+      <span><i style="background:var(--h3)"></i>under 500</span>
+      <span><i style="background:var(--h4)"></i>500 or more</span>
+      <span>outlined button = suggested</span>
+    </div>
+  </section>
+
+  <section id="view-pr" class="hidden">
+    <div class="crumb">
+      <button type="button" id="back">&larr; all waiting</button>
+      <span id="pr-crumb"></span>
+    </div>
+    <h1 id="pr-title"></h1>
+    <p class="lede" id="pr-lede"></p>
+    <p class="note hidden" id="pr-held"></p>
+    <div class="glance">
+      <span class="k" id="reach-k">Reach</span><span class="v" id="reach"></span>
+      <span class="k">Touches</span><span class="v" id="touches"></span>
+    </div>
+
+    <div class="pr-grid">
+      <aside class="rail">
+        <h2>Where it sits</h2>
+        <div class="tree mono" id="tree"></div>
+        <div class="treekey">
+          <span><i class="st new"></i>new file</span>
+          <span><i class="st"></i>changed</span>
+          <span><i class="st deleted"></i>deleted</span>
+        </div>
+      </aside>
+      <div class="content">
+        <div id="ba-wrap"></div>
+        <h2 id="size-title"></h2>
+        <div class="sizebar" id="sizebar"></div>
+        <div class="sizekey" id="sizekey"></div>
+        <div id="map-wrap"></div>
+        <h2 id="code-title"></h2>
+        <div id="steps"></div>
+        <div id="rest"></div>
+        <div id="calls-wrap"></div>
+        <div id="proof-wrap"></div>
+        <div id="words-wrap">
+          <h2>In the author's words</h2>
+          <div id="words"></div>
+        </div>
+        <p class="muted small hidden" id="plain-note" style="margin-top:12px">Automatic view, built from the diff alone. A change can also carry a written before and after, a path map and a reading order.</p>
+      </div>
+    </div>
+  </section>
+</main>
+
+<div class="bar" id="bar-queue">
+  <div class="bar-inner">
+    <div class="tally" id="tally"></div>
+    <textarea class="copy-out hidden" id="copy-out" readonly aria-label="Your decisions as text"></textarea>
+  </div>
+</div>
+
+<div class="bar hidden" id="bar-pr">
+  <div class="bar-inner">
+    <div class="actions">
+      <button type="button" class="primary" data-act="approve">Approve</button>
+      <button type="button" data-act="question">Ask</button>
+      <button type="button" data-act="changes">Request change</button>
+      <span class="spacer"></span>
+      <button type="button" id="next" class="hidden"></button>
+    </div>
+    <div class="reply hidden" id="reply">
+      <textarea id="reply-text" aria-label="Your message"></textarea>
+      <div class="actions" style="margin-top:8px"><button type="button" id="send">Save</button></div>
+    </div>
+    <div class="outcome" id="outcome" aria-live="polite"></div>
+  </div>
+</div>
+
+<script id="review-data" type="application/json">__DATA__</script>
+<script>
+  const DATA = JSON.parse(document.getElementById('review-data').textContent);
+  const CURATED = DATA.curated || {};
+  const ROLES = DATA.roles.map(([source, label]) => [new RegExp(source), label]);
+  const STORE_KEY = 'review:' + DATA.repoName;
+  const expanded = new Set();
+  let current = null;
+  let pending = null;
+  let run = [];
+
+  const byId = (id) => document.getElementById(id);
+  const el = (tag, attrs, children) => {
+    const node = document.createElement(tag);
+    Object.entries(attrs || {}).forEach(([key, value]) => {
+      if (key === 'class') node.className = value;
+      else if (key === 'text') node.textContent = value;
+      else node.setAttribute(key, value);
+    });
+    (children || []).forEach((child) => node.append(child));
+    return node;
+  };
+  const prOf = (number) => DATA.prs.find((pr) => pr.pr === number);
+  const level = (lines) => (lines < 50 ? 'l1' : lines < 200 ? 'l2' : lines < 500 ? 'l3' : 'l4');
+  const delta = (file) => '+' + file.add + (file.del ? ' -' + file.del : '');
+  const plural = (count, word) => count + ' ' + word + (count === 1 ? '' : 's');
+  const roleOf = (dir) => (ROLES.find(([pattern]) => pattern.test(dir)) || [])[1];
+  const splitPath = (filePath) => {
+    const cut = filePath.lastIndexOf('/');
+    return [cut < 0 ? '' : filePath.slice(0, cut), filePath.slice(cut + 1)];
+  };
+
+  function loadDecisions() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(STORE_KEY) || '{}');
+      return Object.fromEntries(Object.entries(saved).filter(([number, decision]) => prOf(Number(number))?.headSha === decision.sha));
+    } catch {
+      return {};
+    }
+  }
+  const decisions = loadDecisions();
+  const stateOf = (pr) => decisions[pr.pr]?.state;
+  function decide(pr, decision) {
+    if (decision) decisions[pr.pr] = { ...decision, sha: pr.headSha };
+    else delete decisions[pr.pr];
+    try {
+      localStorage.setItem(STORE_KEY, JSON.stringify(decisions));
+    } catch {}
+  }
+  const toRead = () => DATA.prs.filter((pr) => stateOf(pr) === 'read').map((pr) => pr.pr);
+
+  const PHRASE = {
+    trust: () => 'approve on proof',
+    approved: (decision) => 'approve after reading' + (decision.choices?.length ? '; choices: ' + decision.choices.map(([title, label]) => title + ' = ' + label).join(', ') : ''),
+    fix: (decision, pr) => 'send back to fix: ' + pr.heldDetail,
+    changes: (decision) => 'request change: ' + decision.note,
+    question: (decision) => 'question: ' + decision.note,
+  };
+  function decisionText() {
+    const lines = DATA.prs.filter((pr) => PHRASE[stateOf(pr)]).map((pr) => '#' + pr.pr + ' ' + PHRASE[stateOf(pr)](decisions[pr.pr], pr));
+    return ['Review decisions for ' + DATA.repoName + ', page built ' + DATA.builtAt, ...lines].join('\n');
+  }
+
+  const KEYWORDS = new Set(('export function const let return if else throw new await async import from type '
+    + 'extends class private readonly in of true false null undefined '
+    + 'ALTER TABLE ADD COLUMN UPDATE SET CASE WHEN THEN ELSE END FROM SELECT WHERE AND IN IS NOT NULL CREATE INDEX ON AS TEXT '
+    + 'model String Boolean def self None True False').split(' '));
+  const TOKEN = /('(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*"|`(?:[^`\\]|\\.)*`)|\b(\d[\d_]*)\b|\b([A-Za-z_]+)\b/g;
+  function paint(cell, source) {
+    let last = 0;
+    for (const match of source.matchAll(TOKEN)) {
+      const kind = match[1] ? 'tok-str' : match[2] ? 'tok-num' : KEYWORDS.has(match[3]) ? 'tok-kw' : null;
+      if (!kind) continue;
+      cell.append(source.slice(last, match.index));
+      cell.append(el('span', { class: kind, text: match[0] }));
+      last = match.index + match[0].length;
+    }
+    cell.append(source.slice(last));
+  }
+
+  function fileHeader(file, tag) {
+    const [dir, name] = splitPath(file.path);
+    const header = el(tag, { class: 'fh' }, [el('span', { class: 'crumbs mono' }, [dir ? dir + '/' : '', el('b', { text: name })])]);
+    if (file.status !== 'changed') header.append(el('span', { class: 'pill ' + file.status, text: file.status }));
+    if (file.tier === 'trunk' || file.tier === 'shared') header.append(el('span', { class: 'pill ' + file.tier, text: file.tier }));
+    header.append(el('span', { class: 'd mono', text: delta(file) }));
+    if (file.reason) header.append(el('span', { class: 'whyfile', text: file.reason }));
+    return header;
+  }
+
+  function diffRows(file, hunkIndexes) {
+    const picked = hunkIndexes || file.hunks.map((_, index) => index);
+    const table = el('table', { class: 'mono' });
+    picked.forEach((hunkIndex, position) => {
+      if (position > 0) table.append(el('tr', { class: 'gap' }, [el('td', { colspan: '3', text: '...' })]));
+      file.hunks[hunkIndex].forEach((line) => {
+        const code = el('td');
+        paint(code, line.s || ' ');
+        const kind = line.t === '+' ? 'add' : line.t === '-' ? 'del' : '';
+        table.append(el('tr', { class: kind }, [
+          el('td', { class: 'ln', text: line.t === '-' ? String(line.o) : String(line.n) }),
+          el('td', { class: 'ln', text: line.t === ' ' ? '' : line.t }),
+          code,
+        ]));
+      });
+    });
+    if (!picked.length) table.append(el('tr', { class: 'gap' }, [el('td', { text: 'moved or binary, no lines to show' })]));
+    return el('div', { class: 'diff' }, [el('div', { class: 'scroll' }, [table])]);
+  }
+
+  function fileBlock(pr, file, { hunks, isOpen, isFixed }) {
+    const id = 'f-' + pr.files.indexOf(file);
+    if (isFixed) return el('div', { class: 'fileblock', id }, [fileHeader(file, 'div'), diffRows(file, hunks)]);
+    const block = el('details', { class: 'fileblock', id }, [fileHeader(file, 'summary')]);
+    const fill = () => { if (!block.querySelector('.diff')) block.append(diffRows(file)); };
+    block.addEventListener('toggle', () => { if (block.open) fill(); });
+    if (isOpen) { block.open = true; fill(); }
+    return block;
+  }
+
+  function jumpTo(pr, file) {
+    const block = byId('f-' + pr.files.indexOf(file));
+    if (!block) return;
+    if (block.tagName === 'DETAILS') block.open = true;
+    block.scrollIntoView({ block: 'start' });
+    block.classList.add('flash');
+    setTimeout(() => block.classList.remove('flash'), 900);
+  }
+
+  function renderTree(pr) {
+    const root = { dirs: new Map(), files: [] };
+    pr.files.forEach((file) => {
+      const [dir] = splitPath(file.path);
+      let node = root;
+      let walked = '';
+      (dir ? dir.split('/') : []).forEach((segment) => {
+        walked = walked ? walked + '/' + segment : segment;
+        if (!node.dirs.has(segment)) node.dirs.set(segment, { path: walked, dirs: new Map(), files: [] });
+        node = node.dirs.get(segment);
+      });
+      node.files.push(file);
+    });
+    const draw = (label, node) => {
+      let name = label;
+      let here = node;
+      while (!here.files.length && here.dirs.size === 1) {
+        const [[segment, child]] = here.dirs;
+        name += '/' + segment;
+        here = child;
+      }
+      const box = el('div', { class: 'dir' }, [el('div', { class: 'dname', text: name + '/' })]);
+      const role = roleOf(here.path);
+      if (role) box.append(el('div', { class: 'role', text: role }));
+      const kids = el('div', { class: 'kids' });
+      here.files.filter((file) => file.kind !== 'tests').forEach((file) => {
+        const row = el('button', { type: 'button', class: 'file ' + file.status, 'data-file': String(pr.files.indexOf(file)), title: file.path }, [
+          el('i', { class: 'st ' + file.status }),
+          el('span', { class: 'fname', text: splitPath(file.path)[1] }),
+        ]);
+        if (file.tier === 'trunk' || file.tier === 'shared') row.append(el('span', { class: 'reach ' + file.tier, text: file.tier }));
+        row.append(el('span', { class: 'fd', text: delta(file) }));
+        row.addEventListener('click', () => jumpTo(pr, file));
+        kids.append(row);
+      });
+      const tests = here.files.filter((file) => file.kind === 'tests');
+      if (tests.length) {
+        const lines = tests.reduce((sum, file) => sum + file.add + file.del, 0);
+        const row = el('button', { type: 'button', class: 'file', 'data-file': String(pr.files.indexOf(tests[0])) }, [
+          el('i', { class: 'st', style: 'border-color:var(--tests);background:var(--tests)' }),
+          el('span', { class: 'fname', text: plural(tests.length, 'test file') }),
+          el('span', { class: 'fd', text: String(lines) }),
+        ]);
+        row.addEventListener('click', () => jumpTo(pr, tests[0]));
+        kids.append(row);
+      }
+      const others = pr.others[here.path];
+      if (others) kids.append(el('div', { class: 'more', text: plural(others, 'other file') + ' untouched' }));
+      [...here.dirs].forEach(([segment, child]) => kids.append(draw(segment, child)));
+      box.append(kids);
+      return box;
+    };
+    const tree = byId('tree');
+    tree.replaceChildren();
+    if (root.files.length) tree.append(draw('.', { path: '', dirs: new Map(), files: root.files }));
+    [...root.dirs].forEach(([segment, child]) => tree.append(draw(segment, child)));
+  }
+
+  let spy = null;
+  function watchFiles() {
+    if (spy) spy.disconnect();
+    spy = new IntersectionObserver((entries) => {
+      entries.filter((entry) => entry.isIntersecting).forEach((entry) => {
+        document.querySelectorAll('.tree .file.active').forEach((row) => row.classList.remove('active'));
+        const row = document.querySelector('.tree .file[data-file="' + entry.target.id.slice(2) + '"]');
+        if (row) row.classList.add('active');
+      });
+    }, { rootMargin: '-8% 0px -72% 0px' });
+    document.querySelectorAll('.fileblock').forEach((block) => spy.observe(block));
+  }
+
+  function sizeBar(pr, mini) {
+    const total = pr.size.reduce((sum, part) => sum + part.lines, 0) || 1;
+    const bar = el('div', { class: 'sizebar' + (mini ? ' mini' : '') });
+    const key = el('div', { class: 'sizekey' });
+    pr.size.filter((part) => part.lines).forEach((part) => {
+      bar.append(el('div', { style: 'width:' + (100 * part.lines) / total + '%;background:var(--' + part.kind + ')', title: part.label }));
+      key.append(el('span', {}, [el('i', { style: 'background:var(--' + part.kind + ')' }), el('strong', { text: String(part.lines) }), ' ' + part.label]));
+    });
+    return [bar, key];
+  }
+
+  const DONE = { approved: 'approved after reading', changes: 'change requested', question: 'question saved' };
+  function decideCell(pr) {
+    const cell = el('div', { class: 'decide' });
+    const state = stateOf(pr);
+    if (DONE[state]) {
+      const undo = el('button', { type: 'button', text: 'undo' });
+      undo.addEventListener('click', () => { decide(pr, null); renderQueue(); });
+      cell.append(el('span', { class: 'done' + (state === 'approved' ? '' : ' changes'), text: DONE[state] }), undo);
+      return cell;
+    }
+    const suggestion = pr.held ? 'fix' : pr.tier === 'leaf' ? 'trust' : 'read';
+    [['read', 'Read code'], pr.held ? ['fix', 'Send back'] : ['trust', 'Approve']].forEach(([value, label]) => {
+      const button = el('button', { type: 'button', 'aria-pressed': String(state === value), 'data-decide': value, text: label });
+      if (suggestion === value) button.classList.add('suggested');
+      button.addEventListener('click', () => { decide(pr, state === value ? null : { state: value }); renderQueue(); });
+      cell.append(button);
+    });
+    return cell;
+  }
+
+  function renderQueue() {
+    byId('queue-crumb').textContent = DATA.repoName + ' · built ' + DATA.builtAt;
+    byId('queue-title').textContent = plural(DATA.prs.length, 'change') + ' waiting';
+    const grid = byId('grid');
+    grid.style.setProperty('--areas', String(DATA.areas.length));
+    grid.replaceChildren(el('div'));
+    DATA.areas.forEach((area) => grid.append(el('div', { class: 'colhead', text: area })));
+    grid.append(el('div', { class: 'colhead last', text: 'your decision' }));
+    DATA.prs.forEach((pr) => {
+      grid.append(el('div', { class: 'rule' }));
+      const head = el('div', { class: 'rowhead', 'data-row': String(pr.pr) }, [
+        el('span', { class: 'dot ' + (pr.held ? 'held' : 'ready') }),
+        el('span', { class: 'num', text: '#' + pr.pr }),
+        el('span', { class: 'name', text: pr.name, title: pr.name }),
+        el('span', { class: 'tier', text: pr.tier }),
+      ]);
+      if (pr.held) head.append(el('span', { class: 'why', text: pr.held, title: pr.heldDetail }));
+      head.addEventListener('click', () => {
+        if (expanded.has(pr.pr)) expanded.delete(pr.pr); else expanded.add(pr.pr);
+        renderQueue();
+      });
+      grid.append(head);
+      grid.append(el('div', { class: 'phone-tier', text: pr.tier }));
+      pr.cells.forEach((lines) => grid.append(el('div', { class: 'cell' }, lines ? [el('span', { class: level(lines), text: String(lines) })] : [])));
+      grid.append(decideCell(pr));
+      if (expanded.has(pr.pr)) {
+        const open = el('button', { type: 'button', class: 'open', text: 'Open the code now →' });
+        open.addEventListener('click', () => { location.hash = '#pr-' + pr.pr; });
+        const strip = el('div', { class: 'strip' }, [el('p', { text: pr.impact || pr.title })]);
+        if (pr.held) strip.append(el('p', { class: 'reason small', text: 'Held: ' + pr.heldDetail }));
+        else if (pr.note) strip.append(el('p', { class: 'reason small', text: 'Note: ' + pr.note }));
+        sizeBar(pr, true).forEach((part) => strip.append(part));
+        strip.append(el('p', { style: 'margin:10px 0 0' }, [open]));
+        grid.append(strip);
+      }
+    });
+    grid.append(el('div', { class: 'rule' }));
+    grid.append(el('div', { class: 'foot', style: 'text-align:left', text: 'changes sharing this part' }));
+    DATA.areas.forEach((_, column) => {
+      const sharing = DATA.prs.filter((pr) => pr.cells[column]).length;
+      grid.append(el('div', { class: 'foot' + (sharing > 3 ? ' busy' : ''), text: sharing ? String(sharing) : '' }));
+    });
+    grid.append(el('div', { class: 'foot last' }));
+    renderTally();
+  }
+
+  function renderTally() {
+    const count = (...states) => DATA.prs.filter((pr) => states.includes(stateOf(pr))).length;
+    const reading = toRead();
+    const decided = count('trust', 'approved', 'fix', 'changes', 'question');
+    const start = el('button', { type: 'button', class: 'primary', id: 'start', text: 'Start reading (' + reading.length + ') →' });
+    start.disabled = !reading.length;
+    start.addEventListener('click', () => { run = reading; location.hash = '#pr-' + reading[0]; });
+    const copy = el('button', { type: 'button', id: 'copy', text: 'Copy decisions (' + decided + ')' });
+    copy.disabled = !decided;
+    copy.addEventListener('click', () => {
+      const out = byId('copy-out');
+      out.value = decisionText();
+      out.classList.remove('hidden');
+      out.select();
+      const confirmCopied = () => { copy.textContent = 'Copied, paste it in the chat'; };
+      const copySelection = () => { out.select(); if (document.execCommand('copy')) confirmCopied(); };
+      if (navigator.clipboard) navigator.clipboard.writeText(out.value).then(confirmCopied, copySelection);
+      else copySelection();
+    });
+    const part = (number, label) => el('span', {}, [el('strong', { text: String(number) }), ' ' + label]);
+    byId('tally').replaceChildren(
+      part(reading.length, 'to read'),
+      part(count('trust', 'approved'), 'approved'),
+      part(count('fix', 'changes'), 'sent back'),
+      part(DATA.prs.filter((pr) => !stateOf(pr)).length, 'undecided'),
+      el('span', { class: 'spacer' }),
+      copy,
+      start,
+    );
+    byId('copy-out').classList.add('hidden');
+  }
+
+  function section(wrapId, title, children) {
+    const wrap = byId(wrapId);
+    wrap.replaceChildren();
+    if (!children) return;
+    wrap.append(el('h2', { text: title }), ...children);
+  }
+
+  function renderCurated(pr, curation) {
+    const sides = curation.beforeAfter;
+    section('ba-wrap', sides?.title || 'Before and after', sides && [
+      el('div', { class: 'beforeafter' }, ['before', 'after'].map((side) => el('div', { class: 'ba' }, [
+        el('h3', { class: side === 'before' ? 'muted' : '', text: side === 'before' ? 'Before' : 'After' }),
+        ...sides[side].rows.map((row) => el('div', { class: 'acct' }, [
+          el('span', { class: 'who mono', text: row.who }),
+          el('span', { class: 'got ' + (row.ok ? 'yes' : 'no'), text: row.got }),
+        ])),
+        el('div', { class: 'sum', text: sides[side].sum }),
+      ]))),
+    ]);
+
+    const map = curation.map;
+    const nodes = map && el('div', { class: 'map' });
+    (map?.nodes || []).forEach((node, index) => {
+      if (index > 0) nodes.append(el('div', { class: 'arrow', text: '→' }));
+      const box = el(node.step ? 'button' : 'div', { class: 'node ' + node.kind, type: 'button' }, [
+        el('span', { class: 'label', text: node.label }),
+        el('span', { class: 'file mono', text: node.file }),
+        el('span', { class: 'delta', text: node.delta }),
+      ]);
+      if (node.step) box.addEventListener('click', () => byId('step-' + node.step).scrollIntoView());
+      nodes.append(box);
+    });
+    section('map-wrap', map?.title || 'The path through the code', map && [nodes, ...(map.note ? [el('p', { class: 'note', text: map.note })] : [])]);
+
+    section('calls-wrap', 'Your call', curation.calls?.length && [
+      el('div', { class: 'calls' }, curation.calls.map((call) => {
+        const seg = el('div', { class: 'seg', 'data-call': call.title });
+        call.options.forEach((option, index) => {
+          const isDefault = call.options.some((other) => other.recommended) ? Boolean(option.recommended) : index === 0;
+          const button = el('button', { type: 'button', 'aria-pressed': String(isDefault), text: option.label });
+          if (option.recommended) button.append(el('span', { class: 'rec', text: 'recommended' }));
+          button.addEventListener('click', () => {
+            seg.querySelectorAll('button').forEach((other) => other.setAttribute('aria-pressed', String(other === button)));
+            byId('outcome').textContent = '';
+          });
+          button.dataset.label = option.label;
+          seg.append(button);
+        });
+        return el('div', { class: 'call' }, [el('h3', { text: call.title }), el('div', { class: 'muted small', text: call.hint || '' }), seg]);
+      })),
+    ]);
+
+    section('proof-wrap', 'Proof', curation.proof?.length && [
+      el('div', { class: 'chips' }, curation.proof.map((item) => el('span', { class: 'chip ' + (item.ok ? 'yes' : 'no'), text: (item.ok ? '✓ ' : '✗ ') + item.text }))),
+      ...(curation.footnote ? [el('p', { class: 'muted small', style: 'margin-top:12px', text: curation.footnote })] : []),
+    ]);
+  }
+
+  function renderPr(number) {
+    const pr = prOf(number);
+    current = pr;
+    const curation = CURATED[number] || {};
+    const position = run.indexOf(number);
+    byId('pr-crumb').replaceChildren(
+      position >= 0 ? (position + 1) + ' of ' + run.length + ' to read · ' : '',
+      el('a', { href: pr.url, text: '#' + number }),
+      pr.tier ? ' · ' + pr.tier : '',
+    );
+    byId('pr-title').textContent = pr.name;
+    byId('pr-lede').textContent = curation.lede || pr.impact || '';
+    byId('pr-held').classList.toggle('hidden', !pr.held && !pr.note);
+    byId('pr-held').textContent = pr.held ? 'Held, cannot be approved yet: ' + pr.heldDetail : pr.note ? 'Note: ' + pr.note : '';
+    renderCurated(pr, curation);
+    byId('plain-note').classList.toggle('hidden', Boolean(CURATED[number]));
+
+    const total = pr.size.reduce((sum, part) => sum + part.lines, 0);
+    byId('size-title').textContent = 'Where the ' + plural(total, 'changed line') + ' went';
+    const [bar, key] = sizeBar(pr, false);
+    byId('sizebar').replaceWith(Object.assign(bar, { id: 'sizebar' }));
+    byId('sizekey').replaceWith(Object.assign(key, { id: 'sizekey' }));
+
+    const steps = byId('steps');
+    const rest = byId('rest');
+    steps.replaceChildren();
+    rest.replaceChildren();
+    const shown = new Set();
+    const hasSteps = Boolean(curation.steps?.length);
+    byId('code-title').textContent = hasSteps ? 'The code, in the order it runs' : 'The code, logic first';
+    (curation.steps || []).forEach((step, index) => {
+      const block = el('div', { class: 'step', id: 'step-' + (index + 1) }, [
+        el('div', { class: 'cap' }, [el('span', { class: 'n', text: String(index + 1) }), el('span', { class: 'say', text: step.say })]),
+      ]);
+      step.show.forEach((part) => {
+        shown.add(part.path);
+        block.append(fileBlock(pr, pr.files.find((file) => file.path === part.path), { hunks: part.hunks, isFixed: true }));
+      });
+      steps.append(block);
+    });
+    let openBudget = hasSteps ? 0 : 140;
+    DATA.kinds.forEach((kind) => {
+      const files = pr.files.filter((file) => file.kind === kind.kind && !shown.has(file.path));
+      if (!files.length) return;
+      rest.append(el('div', { class: 'group' }, [el('i', { style: 'background:var(--' + kind.kind + ')' }), kind.label + ' · ' + plural(files.length, 'file')]));
+      files.forEach((file) => {
+        const lines = file.add + file.del;
+        const isOpen = kind.kind === 'logic' && lines <= openBudget;
+        if (isOpen) openBudget -= lines;
+        rest.append(fileBlock(pr, file, { isOpen }));
+      });
+    });
+    if (hasSteps && rest.children.length) rest.prepend(el('h2', { text: 'Everything else in this change' }));
+
+    const tierCount = (tier) => pr.files.filter((file) => file.tier === tier).length;
+    const isMeasured = Boolean(pr.depth) || pr.files.some((file) => file.tier && file.tier !== 'unmeasured');
+    byId('reach-k').classList.toggle('hidden', !isMeasured);
+    byId('reach').classList.toggle('hidden', !isMeasured);
+    byId('reach').replaceChildren();
+    ['trunk', 'shared', 'leaf', 'unmeasured'].filter(tierCount).forEach((tier) => {
+      byId('reach').append(el('span', { class: 'pill ' + tier, text: plural(tierCount(tier), tier + ' file') }));
+    });
+    if (pr.depth) byId('reach').append(el('span', { class: 'muted', text: 'Review: ' + pr.depth + '.' }));
+    byId('touches').replaceChildren();
+    pr.touches.forEach((touch) => byId('touches').append(el('span', { class: 'touch ' + (touch.on ? 'on' : 'off') }, [el('i'), touch.label])));
+    renderTree(pr);
+    watchFiles();
+
+    byId('words').replaceChildren();
+    pr.sections.forEach(({ heading, text }) => byId('words').append(el('details', { class: 'words' }, [el('summary', { text: heading }), el('div', { text })])));
+    byId('words-wrap').classList.toggle('hidden', !pr.sections.length);
+
+    document.querySelector('[data-act="approve"]').disabled = Boolean(pr.held);
+    byId('outcome').textContent = DONE[stateOf(pr)] ? 'Recorded: ' + DONE[stateOf(pr)] + '.' : '';
+    byId('reply').classList.add('hidden');
+    const nextNumber = run[position + 1];
+    byId('next').classList.toggle('hidden', position < 0);
+    byId('next').textContent = nextNumber ? 'Next: #' + nextNumber + ' →' : 'Done, back to all →';
+    byId('next').onclick = () => { location.hash = nextNumber ? '#pr-' + nextNumber : ''; };
+  }
+
+  const RECORDED = ' Copy your decisions from the list of all changes to send them.';
+  document.querySelectorAll('[data-act]').forEach((button) => {
+    button.addEventListener('click', () => {
+      if (button.dataset.act === 'approve') {
+        byId('reply').classList.add('hidden');
+        const choices = [...document.querySelectorAll('#calls-wrap .seg')].map((seg) => [seg.dataset.call, seg.querySelector('[aria-pressed="true"]').dataset.label]);
+        decide(current, { state: 'approved', choices });
+        byId('outcome').textContent = 'Recorded: approved.' + RECORDED;
+        return;
+      }
+      pending = button.dataset.act;
+      byId('reply-text').placeholder = pending === 'question' ? 'Your question about this change.' : 'What should change.';
+      byId('reply-text').value = stateOf(current) === pending ? decisions[current.pr].note : '';
+      byId('reply').classList.remove('hidden');
+      byId('outcome').textContent = '';
+      byId('reply-text').focus();
+    });
+  });
+  byId('send').addEventListener('click', () => {
+    const note = byId('reply-text').value.trim();
+    if (!note) return;
+    byId('reply').classList.add('hidden');
+    decide(current, { state: pending, note });
+    byId('outcome').textContent = 'Recorded: ' + DONE[pending] + '.' + RECORDED;
+  });
+
+  function route() {
+    const match = /^#pr-(\d+)$/.exec(location.hash);
+    const number = match && prOf(Number(match[1])) ? Number(match[1]) : null;
+    byId('view-queue').classList.toggle('hidden', Boolean(number));
+    byId('bar-queue').classList.toggle('hidden', Boolean(number));
+    byId('view-pr').classList.toggle('hidden', !number);
+    byId('bar-pr').classList.toggle('hidden', !number);
+    if (number) renderPr(number); else renderQueue();
+    document.title = number ? '#' + number + ' - ' + prOf(number).name : 'Review - ' + plural(DATA.prs.length, 'change') + ' waiting';
+    window.scrollTo({ top: 0, behavior: 'instant' });
+  }
+  byId('back').addEventListener('click', () => { location.hash = ''; });
+  window.addEventListener('hashchange', route);
+  route();
+</script>
+</body>
+</html>

@@ -1,9 +1,12 @@
 {
-  "name": "review-board",
-  "description": "Visual review board for pull requests, branches and merge trains: a Source Control style page with file tree, diffs, curated reading order, findings pinned to lines, verification results and queued decisions, reviewed in Lavish.",
-  "author": { "name": "Tiago Ferreira", "url": "https://github.com/FerreiraTiagoWebDev" },
+  "name": "review",
+  "description": "One page of every open pull request: which parts of the codebase each change touches, then per change the reason, the folder tree, the real diff and its proof, so the owner decides what to read, approve or send back.",
+  "author": {
+    "name": "Tiago Ferreira",
+    "url": "https://github.com/FerreiraTiagoWebDev"
+  },
   "homepage": "https://github.com/FerreiraTiagoWebDev/review-board",
   "repository": "https://github.com/FerreiraTiagoWebDev/review-board",
   "license": "MIT",
-  "keywords": ["code-review", "pull-request", "lavish", "diff", "claude-code-skill"]
+  "keywords": ["code-review", "pull-request", "diff", "review-queue", "claude-code-skill"]
 }
