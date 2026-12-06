@@ -1,12 +1,15 @@
 {
-  "name": "review-board",
-  "owner": { "name": "Tiago Ferreira", "url": "https://github.com/FerreiraTiagoWebDev" },
-  "description": "The review-board skill as a Claude Code plugin.",
+  "name": "review",
+  "owner": {
+    "name": "Tiago Ferreira",
+    "url": "https://github.com/FerreiraTiagoWebDev"
+  },
+  "description": "The review skill as a Claude Code plugin.",
   "plugins": [
     {
-      "name": "review-board",
+      "name": "review",
       "source": "./",
-      "description": "Visual review board for pull requests, branches and merge trains, reviewed in Lavish.",
+      "description": "One page of every open pull request, to decide what to read, approve or send back.",
       "category": "development",
       "keywords": ["code-review", "pull-request", "diff"]
     }

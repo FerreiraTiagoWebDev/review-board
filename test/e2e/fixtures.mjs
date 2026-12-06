@@ -1,62 +1,59 @@
-import { mkdtempSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { build } from '../../skills/review-board/scripts/build.mjs';
-import { createRepo, writeSidecar } from '../helpers/repo.mjs';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { assembleReview } from '../../skills/review/scripts/lib/assemble.mjs';
+import { loadConfig } from '../../skills/review/scripts/lib/config.mjs';
+import { curationPath } from '../../skills/review/scripts/lib/curation.mjs';
+import { fillPage } from '../../skills/review/scripts/lib/page.mjs';
+import { createRepo, TEMPLATE } from '../helpers/repo.mjs';
 
-const lines = (count, prefix) => Array.from({ length: count }, (_, index) => `${prefix} ${index + 1}`).join('\n') + '\n';
+export const PAGE = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '.cache', 'e2e', 'review.html');
 
-/** Builds the boards the browser tests open in a temp repo. Returns the repo dir and the path of each page. */
-export function buildFixtures() {
-  const repo = createRepo(mkdtempSync(join(tmpdir(), 'review-board-e2e-')));
-  repo.write('src/session.ts', lines(30, 'export const value'));
-  repo.write('src/util/format.ts', 'export const format = (x) => String(x);\n');
-  const base = repo.commit('base');
-  repo.git('checkout', '--quiet', '-b', 'feat/ttl');
-  repo.write('src/session.ts', lines(30, 'export const value').replace('value 12', 'ttlSeconds 12'));
-  repo.write('src/auth/guard.ts', 'export const guard = () => true;\n');
-  repo.write('src/auth/guard.test.ts', 'test("guard", () => {});\n');
-  repo.commit('feat: ttl');
-  repo.git('checkout', '--quiet', '-b', 'feat/format', base);
-  repo.write('src/util/format.ts', 'export const format = (x) => x.toString();\n');
-  repo.commit('feat: format');
-  repo.git('checkout', '--quiet', '-b', 'chore/merge-train', base);
-  repo.git('merge', '--quiet', '--no-ff', '-m', 'merge: #11 feat/ttl into merge train', 'feat/ttl');
-  repo.git('merge', '--quiet', '--no-ff', '-m', 'merge: #12 feat/format into merge train', 'feat/format');
+const WRITE_UP = {
+  lede: 'Buyers could reserve twice.',
+  beforeAfter: {
+    before: { rows: [{ who: 'second click', got: 'seat', ok: true }], sum: '2 clicks, 2 seats' },
+    after: { rows: [{ who: 'second click', got: 'refused', ok: false }], sum: '2 clicks, 1 seat' },
+  },
+  map: {
+    title: 'The path of one order',
+    nodes: [
+      { kind: 'same', label: 'Button', file: 'web', delta: 'no change' },
+      { kind: 'touched', label: 'Order rule', file: 'orders', delta: '+2', step: 1 },
+    ],
+    note: 'The button is untouched.',
+  },
+  steps: [{ say: 'An order is refused when one exists.', show: [{ path: 'api/orders.ts' }] }],
+  calls: [{ title: 'Limit', hint: 'Per buyer.', options: [{ label: '1', recommended: true }, { label: '2' }] }],
+  proof: [
+    { ok: true, text: '3 of 3 tests' },
+    { ok: false, text: 'not seen in a browser' },
+  ],
+  footnote: 'Undo: revert.',
+};
 
-  const train = writeSidecar(repo, {
-    slug: 'train',
-    title: 'Merge train <2> → main',
-    lead: 'Two PRs merged locally; nothing pushed.',
-    mode: 'train',
-    depth: 'full',
-    train: { base, head: 'chore/merge-train' },
-    curation: {
-      sets: {
-        11: {
-          title: 'Session ttl',
-          summary: 'Adds a **ttl** to sessions.\n\n- guarded by `guard`\n- seconds, not ms',
-          files: {
-            'src/session.ts': { tier: 'core', note: 'Where the ttl is read.' },
-            'src/auth/guard.ts': { tier: 'core', note: 'New guard.' },
-          },
-          findings: [
-            { severity: 'high', verdict: 'CONFIRMED', file: 'src/session.ts', line: 12, text: 'ttl is seconds, callers pass ms.' },
-            { severity: 'low', verdict: 'PLAUSIBLE', file: 'src/auth/guard.ts', line: 1, text: 'guard always returns true.' },
-          ],
-        },
-        12: { title: 'Shorter format', summary: 'Same output, shorter.' },
-      },
-      verification: {
-        lead: 'Measured on the train head.',
-        rows: [
-          { check: 'pnpm test', result: 'pass' },
-          { check: 'pnpm lint', result: '1 fail, pre-existing' },
-        ],
-      },
-      decisions: [{ id: 'D1', title: 'Push the train and open one PR', options: ['Push and open the PR now', 'Wait for the findings batch first'] }],
-    },
-  });
-  const empty = writeSidecar(repo, { slug: 'empty', title: 'Clean tree', changeSets: [{ id: 'worktree', kind: 'worktree' }] });
-  return { dir: repo.dir, pages: { train: build(train).out, empty: build(empty).out } };
+/** Builds one page from a throwaway repo: a written-up change, a plain one and a held one. */
+export async function buildFixturePage() {
+  const dir = mkdtempSync(join(tmpdir(), 'review-e2e-'));
+  const repo = createRepo(dir);
+  repo.write('api/orders.ts', 'export const limit = 0;\n');
+  repo.write('api/users.ts', 'export const users = 1;\n');
+  repo.write('web/page.ts', `${Array.from({ length: 60 }, (_, index) => `export const line${index} = ${index};`).join('\n')}\n`);
+  repo.commit('base');
+  const pullRequests = [
+    repo.pullRequest(11, 'feat(api): one order per buyer', () => {
+      repo.write('api/orders.ts', 'export const limit = 1;\nexport const refuse = true;\n');
+      repo.write('api/orders.spec.ts', 'test();\n');
+      repo.write('db/migrations/1_limit.sql', 'ALTER TABLE "orders" ADD COLUMN "limit" INT;\n');
+    }),
+    repo.pullRequest(12, 'fix(web): tidy the page', () => repo.write('web/page.ts', 'export const page = 2;\n'), { body: '## Why\nIt was untidy.\n' }),
+    repo.pullRequest(13, 'feat(web): a draft', () => repo.write('web/draft.ts', 'export const draft = 1;\n'), { isDraft: true }),
+  ];
+  mkdirSync(dirname(curationPath(dir, 11)), { recursive: true });
+  writeFileSync(curationPath(dir, 11), JSON.stringify(WRITE_UP));
+  const data = assembleReview(dir, pullRequests, await loadConfig(dir), { repoName: 'owner/repo', builtAt: '1 Jan, 09:00' });
+  mkdirSync(dirname(PAGE), { recursive: true });
+  writeFileSync(PAGE, fillPage(readFileSync(TEMPLATE, 'utf8'), data));
+  return dir;
 }
